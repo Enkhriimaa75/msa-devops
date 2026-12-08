@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order
+  namespace: msa
+  labels: { app: order, version: v1 }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: order }
+  template:
+    metadata:
+      labels: { app: order, version: v1 }
+    spec:
+      containers:
+        - name: order
+          image: docker.io/enkhriimaa/order-service:1.0.0-pending
+          env:
+            - { name: INVENTORY_URL, value: "http://inventory.msa.svc.cluster.local:8080" }
+            - { name: INVENTORY_TIMEOUT_MS, value: "1000" }
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 8080 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health/live, port: 8080 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 192Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order
+  namespace: msa
+  labels: { app: order }
+spec:
+  selector: { app: order }
+  ports: [{ name: http, port: 80, targetPort: 8080 }]

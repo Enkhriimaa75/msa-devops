@@ -1,0 +1,15 @@
+# Буцаалт: v2-ийн жинг 0 болгож бүх траффикийг v1 рүү
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: inventory
+  namespace: msa
+spec:
+  hosts: [inventory.msa.svc.cluster.local]
+  http:
+    - name: inventory-route
+      route:
+        - destination: { host: inventory.msa.svc.cluster.local, subset: v1 }
+          weight: 100
+        - destination: { host: inventory.msa.svc.cluster.local, subset: v2 }
+          weight: 0

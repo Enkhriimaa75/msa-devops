@@ -1,0 +1,100 @@
+name: msa-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ['services/**', '.github/workflows/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write            # deploy алхам k8s/ манифестыг commit хийнэ (GitOps)
+
+env:
+  REGISTRY_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+
+jobs:
+  test:
+    name: 1. Unit test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: node --test (inventory, order)
+        run: node --test services/*/test/*.test.js
+
+  build:
+    name: 2. Build & push images
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.meta.outputs.sha }}
+      inv_changed: ${{ steps.meta.outputs.inv_changed }}
+      order_changed: ${{ steps.meta.outputs.order_changed }}
+      inv_tag: ${{ steps.meta.outputs.inv_tag }}
+      inv_track: ${{ steps.meta.outputs.inv_track }}
+      order_tag: ${{ steps.meta.outputs.order_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - name: Хувилбар ба tag тооцох
+        id: meta
+        run: |
+          SHA=${GITHUB_SHA::7}
+          INV_VER=$(cat services/inventory/VERSION)
+          ORD_VER=$(cat services/order/VERSION)
+          if git rev-parse -q --verify HEAD~1 >/dev/null; then
+            INV_CH=$(git diff --quiet HEAD~1 HEAD -- services/inventory && echo false || echo true)
+            ORD_CH=$(git diff --quiet HEAD~1 HEAD -- services/order && echo false || echo true)
+          else INV_CH=true; ORD_CH=true; fi
+          {
+            echo "sha=$SHA"
+            echo "inv_changed=$INV_CH"; echo "order_changed=$ORD_CH"
+            echo "inv_tag=${INV_VER}-${SHA}"; echo "inv_track=v${INV_VER%%.*}"
+            echo "order_tag=${ORD_VER}-${SHA}"
+          } | tee -a "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: inventory-service image
+        if: steps.meta.outputs.inv_changed == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: services/inventory
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: docker.io/${{ env.REGISTRY_USER }}/inventory-service:${{ steps.meta.outputs.inv_tag }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+      - name: order-service image
+        if: steps.meta.outputs.order_changed == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: services/order
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: docker.io/${{ env.REGISTRY_USER }}/order-service:${{ steps.meta.outputs.order_tag }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+
+  deploy:
+    name: 3. Deploy (GitOps манифест шинэчлэх)
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: k8s/ дахь image tag-ийг солих
+        run: |
+          INV=""; ORD=""
+          [ "${{ needs.build.outputs.inv_changed }}" = true ] && INV="docker.io/${REGISTRY_USER}/inventory-service:${{ needs.build.outputs.inv_tag }}"
+          [ "${{ needs.build.outputs.order_changed }}" = true ] && ORD="docker.io/${REGISTRY_USER}/order-service:${{ needs.build.outputs.order_tag }}"
+          bash scripts/ci_update_manifests.sh "${{ needs.build.outputs.inv_track }}" "$INV" "$ORD" "${{ needs.build.outputs.sha }}" "${{ github.run_id }}"
+          git diff --stat
+      - name: Commit & push (Argo CD автоматаар sync хийнэ)
+        run: |
+          git config user.name "msa-ci-bot"
+          git config user.email "msa-ci-bot@users.noreply.github.com"
+          git add k8s releases.log
+          git commit -m "deploy: ${{ needs.build.outputs.sha }} (inventory ${{ needs.build.outputs.inv_track }}=${{ needs.build.outputs.inv_tag }}) [skip ci]" || echo "өөрчлөлтгүй"
+          git push
