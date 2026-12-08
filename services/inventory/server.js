@@ -21,8 +21,10 @@ function seed() {
 }
 const stock = seed();
 
+// v2 ӨӨРЧЛӨЛТ: хариунд барааг хадгалж буй агуулахын мэдээлэл нэмэв.
+const WAREHOUSE = process.env.WAREHOUSE || 'УБ-Төв агуулах';
 function view(sku, item) {
-  return { sku, name: item.name, available: item.available, version: TRACK, pod: POD };
+  return { sku, name: item.name, available: item.available, warehouse: WAREHOUSE, version: TRACK, pod: POD };
 }
 
 function send(res, code, obj) {
