@@ -5,7 +5,7 @@ metadata:
   namespace: msa
   labels: { app: inventory, version: v2 }
 spec:
-  replicas: 0
+  replicas: 1
   selector:
     matchLabels: { app: inventory, version: v2 }
   template:
@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: inventory
-          image: docker.io/enkhriimaa/inventory-service:2.0.0-pending
+          image: docker.io/enkhriimaa/inventory-service:2.0.0-6184056
           ports: [{ name: http, containerPort: 8080 }]
           readinessProbe:
             httpGet: { path: /health/ready, port: 8080 }
