@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: inventory
-          image: docker.io/enkhriimaa/inventory-service:1.0.0-pending
+          image: docker.io/enkhriimaa/inventory-service:1.0.0-702ca51
           ports: [{ name: http, containerPort: 8080 }]
           readinessProbe:
             httpGet: { path: /health/ready, port: 8080 }

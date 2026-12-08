@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: order
-          image: docker.io/enkhriimaa/order-service:1.0.0-pending
+          image: docker.io/enkhriimaa/order-service:1.0.0-702ca51
           env:
             - { name: INVENTORY_URL, value: "http://inventory.msa.svc.cluster.local:8080" }
             - { name: INVENTORY_TIMEOUT_MS, value: "1000" }
